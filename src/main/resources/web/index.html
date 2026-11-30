@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DealScout</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1c2330;--muted:#667085;--accent:#0b6bcb;--good:#0a7d46;--line:#e4e7ec}
+@media(prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#18202b;--fg:#e6eaf0;--muted:#98a2b3;--accent:#5aa9ff;--good:#3ccf8e;--line:#2a3441}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+h1{margin:0;font-size:20px}#meta{color:var(--muted);font-size:13px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;padding:16px 24px}
+input,select,button{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}
+button{cursor:pointer;background:var(--accent);color:#fff;border:0}
+#err{color:#c0392b;padding:0 24px}
+table{border-collapse:collapse;width:calc(100% - 48px);margin:0 24px 24px;background:var(--card);border-radius:10px;overflow:hidden}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600;font-size:13px}
+td.num{text-align:right;font-variant-numeric:tabular-nums}.list{color:var(--muted);text-decoration:line-through}
+.off{color:var(--good);font-weight:600}.low{background:var(--good);color:#fff;border-radius:6px;padding:1px 6px;font-size:12px;margin-left:6px}
+a{color:var(--accent);text-decoration:none}img{width:40px;height:40px;object-fit:contain;vertical-align:middle;margin-right:8px;background:#eee;border-radius:6px}
+tr:first-child td .rank{font-weight:700}
+</style></head><body>
+<header><h1>DealScout</h1><span id="meta"></span></header>
+<div class="controls">
+<input id="q" placeholder="Filter title…"><input id="max" type="number" min="0" placeholder="Max price">
+<input id="disc" type="number" min="0" max="100" placeholder="Min discount %">
+<select id="sort"><option value="price">Cheapest first</option><option value="discount">Biggest discount %</option><option value="savings">Biggest savings $</option></select>
+<button id="refresh">Re-scrape now</button></div>
+<div id="err"></div>
+<table><thead><tr><th>#</th><th>Product</th><th class="num">Price</th><th class="num">List</th><th class="num">Off</th><th class="num">Lowest seen</th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+const $=id=>document.getElementById(id);
+const money=(v,c)=>new Intl.NumberFormat('en-US',{style:'currency',currency:c||'USD'}).format(v);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function load(){
+  const p=new URLSearchParams({q:$('q').value,maxPrice:$('max').value,minDiscount:$('disc').value,sort:$('sort').value});
+  try{
+    const r=await fetch('/api/deals?'+p);const j=await r.json();
+    if(!r.ok)throw new Error(j.error);
+    $('err').textContent='';
+    $('meta').textContent=`source: ${j.source} · last refresh: ${j.lastRefresh||'never'} · ${j.deals.length} deals`;
+    $('rows').innerHTML=j.deals.map((d,i)=>`<tr><td>${i+1}</td>
+      <td><img src="${esc(d.image)}" alt=""><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a>${d.allTimeLow?'<span class="low">all-time low</span>':''}</td>
+      <td class="num"><b>${money(d.price,d.currency)}</b></td>
+      <td class="num list">${d.listPrice>0?money(d.listPrice,d.currency):''}</td>
+      <td class="num off">${d.discount>0?d.discount+'%':''}</td>
+      <td class="num">${money(d.lowestSeen,d.currency)}</td></tr>`).join('');
+  }catch(e){$('err').textContent='Error: '+e.message}
+}
+$('refresh').onclick=async()=>{const r=await fetch('/api/refresh',{method:'POST'});if(!r.ok){$('err').textContent='Scrape failed: '+(await r.json()).error;return}await load()};
+['q','max','disc'].forEach(i=>$(i).oninput=load);$('sort').onchange=load;load();
+</script></body></html>
